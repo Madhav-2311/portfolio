@@ -1,0 +1,639 @@
+/* =========================================================
+   MADHAVAN S — PORTFOLIO JAVASCRIPT
+   Features:
+   - Vast Cosmic Starfield Canvas with Deep Scroll Parallax & Inertial Mouse Physics
+   - Dynamic Typewriter Effect
+   - Interactive Terminal Tabs
+   - Project Category Filtering
+   - 3D Card Tilt Effects
+   - Ambient Background Music Controller with Live Visualizer
+   - Dark / Light Mode Switching & LocalStorage Persistence
+   - Scroll-Triggered Reveal Animations
+   - Ajax Contact Form & Toast Alerts
+   ========================================================= */
+
+(function () {
+  'use strict';
+
+  // ============================================
+  // 1. VAST SPACE & DEEP SCROLL PARALLAX CANVAS
+  // ============================================
+  const canvas = document.getElementById('spaceCanvas');
+  if (!canvas) return;
+
+  const ctx = canvas.getContext('2d');
+  let canvasW = 0, canvasH = 0;
+
+  // Mouse & Scroll state for parallax
+  let mouseX = 0.5, mouseY = 0.5;
+  let targetMouseX = 0.5, targetMouseY = 0.5;
+  let scrollProgress = 0;
+  let targetScrollProgress = 0;
+
+  function resizeCanvas() {
+    canvasW = canvas.width = window.innerWidth;
+    canvasH = canvas.height = window.innerHeight;
+  }
+
+  // Generate Multi-Layered Stars
+  const STAR_COUNT = 380;
+  const stars = [];
+  for (let i = 0; i < STAR_COUNT; i++) {
+    stars.push({
+      x: Math.random() * 2 - 0.5, // Span wider than screen for vastness
+      y: Math.random() * 3 - 1,   // Span taller than screen for deep scroll
+      r: Math.random() * 1.6 + 0.3,
+      depth: Math.random() * 0.9 + 0.1, // 0.1 far, 1.0 near
+      twinkleSpeed: Math.random() * 0.03 + 0.008,
+      twinkleOffset: Math.random() * Math.PI * 2,
+      baseAlpha: Math.random() * 0.5 + 0.4,
+      hue: Math.random() > 0.7 ? (Math.random() > 0.5 ? 260 : 190) : 220 // Subtle cosmic purple/cyan/blue tints
+    });
+  }
+
+  // Generate Cosmic Dust Clouds / Nebulae
+  const nebulae = [
+    { x: 0.2, y: 0.25, r: 380, color: 'rgba(139, 92, 246, 0.06)', depth: 0.25 },
+    { x: 0.85, y: 0.7, r: 420, color: 'rgba(6, 182, 212, 0.05)', depth: 0.35 },
+    { x: 0.45, y: 1.4, r: 350, color: 'rgba(217, 70, 239, 0.04)', depth: 0.2 },
+    { x: 0.75, y: 2.1, r: 400, color: 'rgba(59, 130, 246, 0.05)', depth: 0.3 },
+    { x: 0.25, y: 2.8, r: 450, color: 'rgba(139, 92, 246, 0.05)', depth: 0.22 }
+  ];
+
+  // Planets / Celestial Spheres
+  const celestialBodies = [
+    { x: 0.82, y: 0.28, r: 32, color: '#7c3aed', ring: true, depth: 0.45 },
+    { x: 0.12, y: 1.15, r: 24, color: '#0284c7', ring: false, depth: 0.35 },
+    { x: 0.88, y: 2.2, r: 38, color: '#9333ea', ring: true, depth: 0.5 },
+    { x: 0.18, y: 2.7, r: 20, color: '#0d9488', ring: false, depth: 0.3 }
+  ];
+
+  // Shooting Stars
+  const shootingStars = [];
+  function spawnShootingStar() {
+    if (shootingStars.length >= 2) return;
+    shootingStars.push({
+      x: Math.random() * canvasW * 1.2 - canvasW * 0.1,
+      y: Math.random() * (canvasH * 0.5),
+      len: 70 + Math.random() * 80,
+      speed: 12 + Math.random() * 8,
+      angle: Math.PI / 4 + (Math.random() - 0.5) * 0.3,
+      opacity: 1,
+      life: 0
+    });
+  }
+
+  let time = 0;
+
+  function renderSpace() {
+    ctx.clearRect(0, 0, canvasW, canvasH);
+
+    // Smooth inertia interpolation
+    mouseX += (targetMouseX - mouseX) * 0.05;
+    mouseY += (targetMouseY - mouseY) * 0.05;
+    scrollProgress += (targetScrollProgress - scrollProgress) * 0.06;
+
+    const panX = (mouseX - 0.5) * 80;
+    const panY = (mouseY - 0.5) * 60;
+    const scrollOffset = scrollProgress * canvasH * 2.2;
+
+    // 1. Draw Nebulae
+    for (let i = 0; i < nebulae.length; i++) {
+      const neb = nebulae[i];
+      const nx = neb.x * canvasW + panX * neb.depth;
+      const ny = neb.y * canvasH - scrollOffset * neb.depth + panY * neb.depth;
+
+      // Only draw if visible in viewport
+      if (ny > -neb.r && ny < canvasH + neb.r) {
+        const grad = ctx.createRadialGradient(nx, ny, 0, nx, ny, neb.r);
+        grad.addColorStop(0, neb.color);
+        grad.addColorStop(1, 'transparent');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(nx, ny, neb.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // 2. Draw Stars
+    for (let i = 0; i < stars.length; i++) {
+      const s = stars[i];
+      const sx = s.x * canvasW + panX * s.depth;
+      let rawY = (s.y * canvasH * 1.5 - scrollOffset * s.depth + panY * s.depth) % (canvasH * 1.8);
+      if (rawY < -20) rawY += canvasH * 1.8;
+      const sy = rawY;
+
+      if (sy >= -10 && sy <= canvasH + 10) {
+        const twinkle = Math.sin(time * s.twinkleSpeed + s.twinkleOffset) * 0.35 + 0.65;
+        const alpha = s.baseAlpha * twinkle * (0.4 + s.depth * 0.6);
+
+        // Proximity glow to cursor
+        const dx = sx - mouseX * canvasW;
+        const dy = sy - mouseY * canvasH;
+        const dist = Math.sqrt(dx * dx + dy * dy);
+        const mouseBoost = dist < 120 ? (1 - dist / 120) * 0.5 : 0;
+
+        ctx.beginPath();
+        ctx.arc(sx, sy, s.r + mouseBoost, 0, Math.PI * 2);
+        ctx.fillStyle = `hsla(${s.hue}, 90%, 85%, ${Math.min(alpha + mouseBoost, 1)})`;
+        ctx.fill();
+
+        // Extra glow for brighter stars
+        if (s.r > 1.2) {
+          ctx.beginPath();
+          ctx.arc(sx, sy, s.r * 2.8, 0, Math.PI * 2);
+          ctx.fillStyle = `hsla(${s.hue}, 100%, 75%, ${alpha * 0.18})`;
+          ctx.fill();
+        }
+      }
+    }
+
+    // 3. Draw Celestial Bodies & Orbit Rings
+    for (let i = 0; i < celestialBodies.length; i++) {
+      const planet = celestialBodies[i];
+      const px = planet.x * canvasW + panX * planet.depth;
+      const py = planet.y * canvasH - scrollOffset * planet.depth + panY * planet.depth;
+
+      if (py > -planet.r * 3 && py < canvasH + planet.r * 3) {
+        // Outer Atmosphere Glow
+        const glowGrad = ctx.createRadialGradient(px, py, planet.r * 0.8, px, py, planet.r * 2.5);
+        glowGrad.addColorStop(0, planet.color + '40');
+        glowGrad.addColorStop(1, 'transparent');
+        ctx.fillStyle = glowGrad;
+        ctx.beginPath();
+        ctx.arc(px, py, planet.r * 2.5, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Planet Sphere
+        const bodyGrad = ctx.createRadialGradient(px - planet.r * 0.35, py - planet.r * 0.35, 0, px, py, planet.r);
+        bodyGrad.addColorStop(0, planet.color);
+        bodyGrad.addColorStop(0.8, '#0b0f24');
+        bodyGrad.addColorStop(1, '#050713');
+        ctx.fillStyle = bodyGrad;
+        ctx.beginPath();
+        ctx.arc(px, py, planet.r, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Planetary Ring
+        if (planet.ring) {
+          ctx.save();
+          ctx.translate(px, py);
+          ctx.rotate(-0.35);
+          ctx.scale(1, 0.3);
+
+          ctx.strokeStyle = planet.color + '70';
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.arc(0, 0, planet.r * 1.85, 0, Math.PI * 2);
+          ctx.stroke();
+
+          ctx.strokeStyle = planet.color + '30';
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.arc(0, 0, planet.r * 2.2, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        }
+      }
+    }
+
+    // 4. Update & Draw Shooting Stars
+    for (let i = shootingStars.length - 1; i >= 0; i--) {
+      const ss = shootingStars[i];
+      ss.x += Math.cos(ss.angle) * ss.speed;
+      ss.y += Math.sin(ss.angle) * ss.speed;
+      ss.life++;
+
+      if (ss.life > 45 || ss.x > canvasW + 100 || ss.y > canvasH + 100) {
+        shootingStars.splice(i, 1);
+        continue;
+      }
+
+      const tailX = ss.x - Math.cos(ss.angle) * ss.len;
+      const tailY = ss.y - Math.sin(ss.angle) * ss.len;
+
+      const grad = ctx.createLinearGradient(tailX, tailY, ss.x, ss.y);
+      grad.addColorStop(0, 'transparent');
+      grad.addColorStop(1, 'rgba(255, 255, 255, 0.9)');
+
+      ctx.strokeStyle = grad;
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(tailX, tailY);
+      ctx.lineTo(ss.x, ss.y);
+      ctx.stroke();
+    }
+
+    // Random Shooting Star spawn
+    if (Math.random() < 0.008) {
+      spawnShootingStar();
+    }
+
+    time++;
+    requestAnimationFrame(renderSpace);
+  }
+
+  resizeCanvas();
+  renderSpace();
+
+  // Resize handler
+  let resizeTimeout;
+  window.addEventListener('resize', () => {
+    clearTimeout(resizeTimeout);
+    resizeTimeout = setTimeout(resizeCanvas, 150);
+  });
+
+  // Track Mouse movement
+  window.addEventListener('mousemove', (e) => {
+    targetMouseX = e.clientX / window.innerWidth;
+    targetMouseY = e.clientY / window.innerHeight;
+  }, { passive: true });
+
+  // Track Deep Page Scroll
+  window.addEventListener('scroll', () => {
+    const totalDocHeight = document.documentElement.scrollHeight - window.innerHeight;
+    targetScrollProgress = totalDocHeight > 0 ? window.scrollY / totalDocHeight : 0;
+  }, { passive: true });
+
+
+  // ============================================
+  // 2. TYPEWRITER ANIMATION EFFECT
+  // ============================================
+  const typewriterText = document.getElementById('typewriter-text');
+  if (typewriterText) {
+    const words = [
+      "intelligent AI systems.",
+      "smart IoT & embedded devices.",
+      "computer vision solutions.",
+      "full-stack web applications.",
+      "hackathon-winning prototypes."
+    ];
+    let wordIndex = 0;
+    let charIndex = 0;
+    let isDeleting = false;
+    let typeSpeed = 90;
+
+    function handleTypewriter() {
+      const currentWord = words[wordIndex];
+
+      if (isDeleting) {
+        typewriterText.textContent = currentWord.substring(0, charIndex - 1);
+        charIndex--;
+        typeSpeed = 40;
+      } else {
+        typewriterText.textContent = currentWord.substring(0, charIndex + 1);
+        charIndex++;
+        typeSpeed = 80;
+      }
+
+      if (!isDeleting && charIndex === currentWord.length) {
+        typeSpeed = 2200; // Pause when word is completely typed
+        isDeleting = true;
+      } else if (isDeleting && charIndex === 0) {
+        isDeleting = false;
+        wordIndex = (wordIndex + 1) % words.length;
+        typeSpeed = 450; // Pause before typing next word
+      }
+
+      setTimeout(handleTypewriter, typeSpeed);
+    }
+
+    handleTypewriter();
+  }
+
+
+  // ============================================
+  // 3. INTERACTIVE TERMINAL TABS
+  // ============================================
+  const terminalTabs = document.querySelectorAll('.terminal-tab');
+  const terminalPanes = document.querySelectorAll('.terminal-pane');
+
+  terminalTabs.forEach(tab => {
+    tab.addEventListener('click', () => {
+      terminalTabs.forEach(t => t.classList.remove('active'));
+      terminalPanes.forEach(p => p.classList.remove('active'));
+
+      tab.classList.add('active');
+      const targetId = `tab-${tab.getAttribute('data-tab')}`;
+      const targetPane = document.getElementById(targetId);
+      if (targetPane) {
+        targetPane.classList.add('active');
+      }
+    });
+  });
+
+
+  // ============================================
+  // 4. THEME SWITCHING (DARK / LIGHT)
+  // ============================================
+  const themeToggle = document.getElementById('theme-toggle');
+  const savedTheme = localStorage.getItem('theme') || 'dark';
+
+  function applyTheme(theme) {
+    if (theme === 'light') {
+      document.documentElement.setAttribute('data-theme', 'light');
+      localStorage.setItem('theme', 'light');
+    } else {
+      document.documentElement.removeAttribute('data-theme');
+      localStorage.setItem('theme', 'dark');
+    }
+  }
+
+  applyTheme(savedTheme);
+
+  if (themeToggle) {
+    themeToggle.addEventListener('click', () => {
+      const isLight = document.documentElement.getAttribute('data-theme') === 'light';
+      applyTheme(isLight ? 'dark' : 'light');
+    });
+  }
+
+
+  // ============================================
+  // 5. STICKY NAVBAR & ACTIVE LINK HIGHLIGHTING
+  // ============================================
+  const header = document.getElementById('header');
+  const navLinks = document.querySelectorAll('.nav-link');
+  const sections = document.querySelectorAll('section[id]');
+  const menuToggle = document.getElementById('menu-toggle');
+  const navMenu = document.getElementById('nav-menu');
+
+  window.addEventListener('scroll', () => {
+    if (window.scrollY > 40) {
+      header.classList.add('scrolled');
+    } else {
+      header.classList.remove('scrolled');
+    }
+
+    // Active Section Detection
+    const scrollPos = window.scrollY + 220;
+    sections.forEach(sec => {
+      const top = sec.offsetTop;
+      const height = sec.offsetHeight;
+      const id = sec.getAttribute('id');
+
+      if (scrollPos >= top && scrollPos < top + height) {
+        navLinks.forEach(link => {
+          link.classList.remove('active');
+          if (link.getAttribute('href') === `#${id}`) {
+            link.classList.add('active');
+          }
+        });
+      }
+    });
+  }, { passive: true });
+
+  // Mobile menu toggle
+  if (menuToggle && navMenu) {
+    menuToggle.addEventListener('click', () => {
+      menuToggle.classList.toggle('active');
+      navMenu.classList.toggle('active');
+    });
+
+    navLinks.forEach(link => {
+      link.addEventListener('click', () => {
+        menuToggle.classList.remove('active');
+        navMenu.classList.remove('active');
+      });
+    });
+  }
+
+
+  // ============================================
+  // 6. PROJECT CATEGORY FILTERING
+  // ============================================
+  const filterBtns = document.querySelectorAll('.filter-btn');
+  const projectCards = document.querySelectorAll('.project-card');
+
+  filterBtns.forEach(btn => {
+    btn.addEventListener('click', () => {
+      filterBtns.forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+
+      const filter = btn.getAttribute('data-filter');
+
+      projectCards.forEach(card => {
+        const category = card.getAttribute('data-category');
+        const matches = filter === 'all' || category === filter;
+
+        if (matches) {
+          card.style.display = 'flex';
+          requestAnimationFrame(() => {
+            card.style.opacity = '1';
+            card.style.transform = 'scale(1)';
+          });
+        } else {
+          card.style.opacity = '0';
+          card.style.transform = 'scale(0.92)';
+          setTimeout(() => {
+            if (card.style.opacity === '0') {
+              card.style.display = 'none';
+            }
+          }, 300);
+        }
+      });
+    });
+  });
+
+
+  // ============================================
+  // 7. 3D PERSPECTIVE TILT ON HOVER
+  // ============================================
+  const tiltElements = document.querySelectorAll('[data-tilt]');
+  tiltElements.forEach(el => {
+    el.addEventListener('mousemove', (e) => {
+      const rect = el.getBoundingClientRect();
+      const x = e.clientX - rect.left;
+      const y = e.clientY - rect.top;
+      const centerX = rect.width / 2;
+      const centerY = rect.height / 2;
+
+      const rotateX = ((y - centerY) / centerY) * -8;
+      const rotateY = ((x - centerX) / centerX) * 8;
+
+      el.style.transform = `perspective(1000px) rotateX(${rotateX}deg) rotateY(${rotateY}deg) translateY(-4px)`;
+    });
+
+    el.addEventListener('mouseleave', () => {
+      el.style.transform = 'perspective(1000px) rotateX(0deg) rotateY(0deg) translateY(0)';
+    });
+  });
+
+  // Profile image tilt
+  const profileWrapper = document.getElementById('profileImageWrapper');
+  const profileImg = document.getElementById('profileImage');
+  if (profileWrapper && profileImg) {
+    profileWrapper.addEventListener('mousemove', (e) => {
+      const rect = profileWrapper.getBoundingClientRect();
+      const x = e.clientX - rect.left;
+      const y = e.clientY - rect.top;
+      const centerX = rect.width / 2;
+      const centerY = rect.height / 2;
+
+      const rotX = ((y - centerY) / centerY) * -16;
+      const rotY = ((x - centerX) / centerX) * 16;
+      profileImg.style.transform = `rotateX(${rotX}deg) rotateY(${rotY}deg) scale(1.06)`;
+    });
+
+    profileWrapper.addEventListener('mouseleave', () => {
+      profileImg.style.transform = 'rotateX(0deg) rotateY(0deg) scale(1)';
+    });
+  }
+
+
+  // ============================================
+  // 8. SCROLL REVEAL (INTERSECTION OBSERVER)
+  // ============================================
+  const revealElements = document.querySelectorAll('.scroll-reveal');
+  const revealObserver = new IntersectionObserver((entries, observer) => {
+    entries.forEach((entry, idx) => {
+      if (entry.isIntersecting) {
+        // Subtle staggered entrance
+        setTimeout(() => {
+          entry.target.classList.add('active');
+        }, idx * 40);
+        observer.unobserve(entry.target);
+      }
+    });
+  }, {
+    threshold: 0.12,
+    rootMargin: '0px 0px -40px 0px'
+  });
+
+  revealElements.forEach(el => revealObserver.observe(el));
+
+
+  // ============================================
+  // 9. BACKGROUND MUSIC CONTROLLER
+  // ============================================
+  const bgMusic = document.getElementById('bgMusic');
+  const musicToggle = document.getElementById('musicToggle');
+  let isPlaying = false;
+
+  if (bgMusic && musicToggle) {
+    bgMusic.volume = 0.18;
+
+    musicToggle.addEventListener('click', () => {
+      if (isPlaying) {
+        bgMusic.pause();
+        musicToggle.classList.add('muted');
+        isPlaying = false;
+      } else {
+        bgMusic.play().then(() => {
+          musicToggle.classList.remove('muted');
+          isPlaying = true;
+          showToast('Ambient background music playing 🎵');
+        }).catch(() => {
+          showToast('Click again to allow audio playback', true);
+        });
+      }
+    });
+  }
+
+
+  // ============================================
+  // 10. RESUME MODAL HANDLER
+  // ============================================
+  const viewResumeBtn = document.getElementById('viewResumeBtn');
+  const navResumeBtn = document.getElementById('navResumeBtn');
+  const resumeModal = document.getElementById('resumeModal');
+  const resumeModalClose = document.getElementById('resumeModalClose');
+  const resumeIframe = document.getElementById('resumeIframe');
+  const RESUME_FILE = 'Madhavan_Resume.html';
+
+  function openResume() {
+    if (resumeIframe && !resumeIframe.src.endsWith(RESUME_FILE)) {
+      resumeIframe.src = RESUME_FILE;
+    }
+    resumeModal.classList.add('open');
+    document.body.style.overflow = 'hidden';
+  }
+
+  function closeResume() {
+    resumeModal.classList.remove('open');
+    document.body.style.overflow = '';
+  }
+
+  if (viewResumeBtn) viewResumeBtn.addEventListener('click', openResume);
+  if (navResumeBtn) navResumeBtn.addEventListener('click', openResume);
+  if (resumeModalClose) resumeModalClose.addEventListener('click', closeResume);
+
+  if (resumeModal) {
+    resumeModal.addEventListener('click', (e) => {
+      if (e.target === resumeModal) closeResume();
+    });
+  }
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && resumeModal && resumeModal.classList.contains('open')) {
+      closeResume();
+    }
+  });
+
+
+  // ============================================
+  // 11. CONTACT FORM & TOAST NOTIFICATION
+  // ============================================
+  const contactForm = document.getElementById('contactForm');
+  const submitBtn = document.getElementById('submitBtn');
+  const formStatus = document.getElementById('form-status');
+  const toast = document.getElementById('toast');
+  const toastMessage = document.getElementById('toastMessage');
+
+  function showToast(msg, isError = false) {
+    if (!toast || !toastMessage) return;
+    toastMessage.textContent = msg;
+    toast.classList.add('show');
+
+    const icon = toast.querySelector('.toast-icon');
+    if (icon) icon.style.color = isError ? '#ef4444' : '#10b981';
+
+    setTimeout(() => {
+      toast.classList.remove('show');
+    }, 4500);
+  }
+
+  if (contactForm) {
+    contactForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+
+      if (!contactForm.checkValidity()) {
+        contactForm.reportValidity();
+        return;
+      }
+
+      if (submitBtn) {
+        submitBtn.classList.add('loading');
+        submitBtn.disabled = true;
+      }
+
+      const formData = new FormData(contactForm);
+
+      fetch(contactForm.action, {
+        method: 'POST',
+        body: formData,
+        headers: {
+          'Accept': 'application/json'
+        }
+      })
+      .then(res => {
+        if (res.ok) {
+          showToast('Thank you! Your message has been sent successfully.');
+          contactForm.reset();
+        } else {
+          showToast('Failed to send. Please reach out to madhavans2305@gmail.com directly.', true);
+        }
+      })
+      .catch(() => {
+        showToast('Network error. Please email madhavans2305@gmail.com directly.', true);
+      })
+      .finally(() => {
+        if (submitBtn) {
+          submitBtn.classList.remove('loading');
+          submitBtn.disabled = false;
+        }
+      });
+    });
+  }
+
+})();
