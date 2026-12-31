@@ -66,18 +66,28 @@
     { x: 0.18, y: 0.2, r: 20, color: '#0d9488', ring: false, depth: 0.3 }
   ];
 
-  // Shooting Stars
+  // Shooting Stars / Meteors
   const shootingStars = [];
+  const meteorColors = [
+    '255, 255, 255', // crisp white
+    '165, 243, 252', // soft cyan
+    '216, 180, 254', // soft violet
+    '191, 219, 254'  // soft blue
+  ];
+
   function spawnShootingStar() {
-    if (shootingStars.length >= 2) return;
+    if (shootingStars.length >= 7) return;
+    const maxLife = 40 + Math.floor(Math.random() * 35);
     shootingStars.push({
-      x: Math.random() * canvasW * 1.2 - canvasW * 0.1,
-      y: Math.random() * (canvasH * 0.5),
-      len: 70 + Math.random() * 80,
-      speed: 12 + Math.random() * 8,
-      angle: Math.PI / 4 + (Math.random() - 0.5) * 0.3,
-      opacity: 1,
-      life: 0
+      x: Math.random() * canvasW * 1.2 - canvasW * 0.2,
+      y: Math.random() * (canvasH * 0.65) - 40,
+      len: 80 + Math.random() * 120,
+      speed: 10 + Math.random() * 12,
+      angle: Math.PI / 4 + (Math.random() - 0.5) * 0.4,
+      width: 1.2 + Math.random() * 1.4,
+      color: meteorColors[Math.floor(Math.random() * meteorColors.length)],
+      life: 0,
+      maxLife
     });
   }
 
@@ -86,7 +96,7 @@
   function renderSpace() {
     ctx.clearRect(0, 0, canvasW, canvasH);
 
-    // Smooth inertia interpolation for cursor movement only
+    // Smooth inertia interpolation for cursor movement only (stays still when cursor stops)
     mouseX += (targetMouseX - mouseX) * 0.06;
     mouseY += (targetMouseY - mouseY) * 0.06;
 
@@ -191,35 +201,46 @@
       }
     }
 
-    // 4. Update & Draw Shooting Stars
+    // 4. Update & Draw Shooting Stars / Meteors
     for (let i = shootingStars.length - 1; i >= 0; i--) {
       const ss = shootingStars[i];
       ss.x += Math.cos(ss.angle) * ss.speed;
       ss.y += Math.sin(ss.angle) * ss.speed;
       ss.life++;
 
-      if (ss.life > 45 || ss.x > canvasW + 100 || ss.y > canvasH + 100) {
+      if (ss.life > ss.maxLife || ss.x > canvasW + 150 || ss.y > canvasH + 150) {
         shootingStars.splice(i, 1);
         continue;
       }
+
+      const progress = ss.life / ss.maxLife;
+      const alpha = progress < 0.15 ? progress / 0.15 : 1 - (progress - 0.15) / 0.85;
 
       const tailX = ss.x - Math.cos(ss.angle) * ss.len;
       const tailY = ss.y - Math.sin(ss.angle) * ss.len;
 
       const grad = ctx.createLinearGradient(tailX, tailY, ss.x, ss.y);
-      grad.addColorStop(0, 'transparent');
-      grad.addColorStop(1, 'rgba(255, 255, 255, 0.9)');
+      grad.addColorStop(0, `rgba(${ss.color}, 0)`);
+      grad.addColorStop(0.65, `rgba(${ss.color}, ${alpha * 0.45})`);
+      grad.addColorStop(1, `rgba(${ss.color}, ${alpha * 0.95})`);
 
       ctx.strokeStyle = grad;
-      ctx.lineWidth = 1.8;
+      ctx.lineWidth = ss.width;
+      ctx.lineCap = 'round';
       ctx.beginPath();
       ctx.moveTo(tailX, tailY);
       ctx.lineTo(ss.x, ss.y);
       ctx.stroke();
+
+      // Glowing meteor head
+      ctx.beginPath();
+      ctx.arc(ss.x, ss.y, ss.width * 1.15, 0, Math.PI * 2);
+      ctx.fillStyle = `rgba(${ss.color}, ${alpha})`;
+      ctx.fill();
     }
 
-    // Random Shooting Star spawn
-    if (Math.random() < 0.008) {
+    // Frequent Meteor arrivals
+    if (Math.random() < 0.045) {
       spawnShootingStar();
     }
 
@@ -527,7 +548,7 @@
   const resumeModal = document.getElementById('resumeModal');
   const resumeModalClose = document.getElementById('resumeModalClose');
   const resumeIframe = document.getElementById('resumeIframe');
-  const RESUME_FILE = 'Madhavan_Resume.html';
+  const RESUME_FILE = 'Madhavan_Resume.pdf';
 
   function openResume() {
     if (resumeIframe && !resumeIframe.src.endsWith(RESUME_FILE)) {
