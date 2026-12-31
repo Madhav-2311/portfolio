@@ -16,7 +16,7 @@
   'use strict';
 
   // ============================================
-  // 1. VAST SPACE & DEEP SCROLL PARALLAX CANVAS
+  // 1. VAST SPACE & CURSOR PARALLAX CANVAS
   // ============================================
   const canvas = document.getElementById('spaceCanvas');
   if (!canvas) return;
@@ -24,11 +24,9 @@
   const ctx = canvas.getContext('2d');
   let canvasW = 0, canvasH = 0;
 
-  // Mouse & Scroll state for parallax
+  // Mouse state for cursor-only parallax
   let mouseX = 0.5, mouseY = 0.5;
   let targetMouseX = 0.5, targetMouseY = 0.5;
-  let scrollProgress = 0;
-  let targetScrollProgress = 0;
 
   function resizeCanvas() {
     canvasW = canvas.width = window.innerWidth;
@@ -40,8 +38,8 @@
   const stars = [];
   for (let i = 0; i < STAR_COUNT; i++) {
     stars.push({
-      x: Math.random() * 2 - 0.5, // Span wider than screen for vastness
-      y: Math.random() * 3 - 1,   // Span taller than screen for deep scroll
+      x: Math.random() * 1.4 - 0.2, // Span slightly wider than viewport for cursor pan
+      y: Math.random() * 1.4 - 0.2, // Span slightly taller than viewport for cursor pan
       r: Math.random() * 1.6 + 0.3,
       depth: Math.random() * 0.9 + 0.1, // 0.1 far, 1.0 near
       twinkleSpeed: Math.random() * 0.03 + 0.008,
@@ -55,17 +53,17 @@
   const nebulae = [
     { x: 0.2, y: 0.25, r: 380, color: 'rgba(139, 92, 246, 0.06)', depth: 0.25 },
     { x: 0.85, y: 0.7, r: 420, color: 'rgba(6, 182, 212, 0.05)', depth: 0.35 },
-    { x: 0.45, y: 1.4, r: 350, color: 'rgba(217, 70, 239, 0.04)', depth: 0.2 },
-    { x: 0.75, y: 2.1, r: 400, color: 'rgba(59, 130, 246, 0.05)', depth: 0.3 },
-    { x: 0.25, y: 2.8, r: 450, color: 'rgba(139, 92, 246, 0.05)', depth: 0.22 }
+    { x: 0.45, y: 0.55, r: 350, color: 'rgba(217, 70, 239, 0.04)', depth: 0.2 },
+    { x: 0.75, y: 0.2, r: 400, color: 'rgba(59, 130, 246, 0.05)', depth: 0.3 },
+    { x: 0.25, y: 0.85, r: 450, color: 'rgba(139, 92, 246, 0.05)', depth: 0.22 }
   ];
 
   // Planets / Celestial Spheres
   const celestialBodies = [
     { x: 0.82, y: 0.28, r: 32, color: '#7c3aed', ring: true, depth: 0.45 },
-    { x: 0.12, y: 1.15, r: 24, color: '#0284c7', ring: false, depth: 0.35 },
-    { x: 0.88, y: 2.2, r: 38, color: '#9333ea', ring: true, depth: 0.5 },
-    { x: 0.18, y: 2.7, r: 20, color: '#0d9488', ring: false, depth: 0.3 }
+    { x: 0.12, y: 0.72, r: 24, color: '#0284c7', ring: false, depth: 0.35 },
+    { x: 0.88, y: 0.8, r: 30, color: '#9333ea', ring: true, depth: 0.5 },
+    { x: 0.18, y: 0.2, r: 20, color: '#0d9488', ring: false, depth: 0.3 }
   ];
 
   // Shooting Stars
@@ -88,20 +86,18 @@
   function renderSpace() {
     ctx.clearRect(0, 0, canvasW, canvasH);
 
-    // Smooth inertia interpolation
-    mouseX += (targetMouseX - mouseX) * 0.05;
-    mouseY += (targetMouseY - mouseY) * 0.05;
-    scrollProgress += (targetScrollProgress - scrollProgress) * 0.06;
+    // Smooth inertia interpolation for cursor movement only
+    mouseX += (targetMouseX - mouseX) * 0.06;
+    mouseY += (targetMouseY - mouseY) * 0.06;
 
-    const panX = (mouseX - 0.5) * 80;
-    const panY = (mouseY - 0.5) * 60;
-    const scrollOffset = scrollProgress * canvasH * 2.2;
+    const panX = (mouseX - 0.5) * 110;
+    const panY = (mouseY - 0.5) * 85;
 
     // 1. Draw Nebulae
     for (let i = 0; i < nebulae.length; i++) {
       const neb = nebulae[i];
       const nx = neb.x * canvasW + panX * neb.depth;
-      const ny = neb.y * canvasH - scrollOffset * neb.depth + panY * neb.depth;
+      const ny = neb.y * canvasH + panY * neb.depth;
 
       // Only draw if visible in viewport
       if (ny > -neb.r && ny < canvasH + neb.r) {
@@ -119,11 +115,9 @@
     for (let i = 0; i < stars.length; i++) {
       const s = stars[i];
       const sx = s.x * canvasW + panX * s.depth;
-      let rawY = (s.y * canvasH * 1.5 - scrollOffset * s.depth + panY * s.depth) % (canvasH * 1.8);
-      if (rawY < -20) rawY += canvasH * 1.8;
-      const sy = rawY;
+      const sy = s.y * canvasH + panY * s.depth;
 
-      if (sy >= -10 && sy <= canvasH + 10) {
+      if (sx >= -10 && sx <= canvasW + 10 && sy >= -10 && sy <= canvasH + 10) {
         const twinkle = Math.sin(time * s.twinkleSpeed + s.twinkleOffset) * 0.35 + 0.65;
         const alpha = s.baseAlpha * twinkle * (0.4 + s.depth * 0.6);
 
@@ -152,7 +146,7 @@
     for (let i = 0; i < celestialBodies.length; i++) {
       const planet = celestialBodies[i];
       const px = planet.x * canvasW + panX * planet.depth;
-      const py = planet.y * canvasH - scrollOffset * planet.depth + panY * planet.depth;
+      const py = planet.y * canvasH + panY * planet.depth;
 
       if (py > -planet.r * 3 && py < canvasH + planet.r * 3) {
         // Outer Atmosphere Glow
@@ -247,12 +241,6 @@
   window.addEventListener('mousemove', (e) => {
     targetMouseX = e.clientX / window.innerWidth;
     targetMouseY = e.clientY / window.innerHeight;
-  }, { passive: true });
-
-  // Track Deep Page Scroll
-  window.addEventListener('scroll', () => {
-    const totalDocHeight = document.documentElement.scrollHeight - window.innerHeight;
-    targetScrollProgress = totalDocHeight > 0 ? window.scrollY / totalDocHeight : 0;
   }, { passive: true });
 
 
