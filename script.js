@@ -21,6 +21,7 @@
   const canvas = document.getElementById('spaceCanvas');
   if (!canvas) return;
 
+  const glowWrapper = document.querySelector('.glow-wrapper');
   const ctx = canvas.getContext('2d');
   let canvasW = 0, canvasH = 0;
 
@@ -34,12 +35,12 @@
   }
 
   // Generate Multi-Layered Stars
-  const STAR_COUNT = 380;
+  const STAR_COUNT = 460;
   const stars = [];
   for (let i = 0; i < STAR_COUNT; i++) {
     stars.push({
-      x: Math.random() * 1.4 - 0.2, // Span slightly wider than viewport for cursor pan
-      y: Math.random() * 1.4 - 0.2, // Span slightly taller than viewport for cursor pan
+      x: Math.random() * 1.8 - 0.4, // Span wider than viewport for deep cursor pan
+      y: Math.random() * 1.8 - 0.4, // Span taller than viewport for deep cursor pan
       r: Math.random() * 1.6 + 0.3,
       depth: Math.random() * 0.9 + 0.1, // 0.1 far, 1.0 near
       twinkleSpeed: Math.random() * 0.03 + 0.008,
@@ -96,12 +97,19 @@
   function renderSpace() {
     ctx.clearRect(0, 0, canvasW, canvasH);
 
-    // Smooth inertia interpolation for cursor movement only (stays still when cursor stops)
-    mouseX += (targetMouseX - mouseX) * 0.06;
-    mouseY += (targetMouseY - mouseY) * 0.06;
+    // Smooth inertia interpolation for cursor movement (stays still when cursor stops)
+    mouseX += (targetMouseX - mouseX) * 0.14;
+    mouseY += (targetMouseY - mouseY) * 0.14;
 
-    const panX = (mouseX - 0.5) * 110;
-    const panY = (mouseY - 0.5) * 85;
+    const panX = (mouseX - 0.5) * 380;
+    const panY = (mouseY - 0.5) * 280;
+
+    // Move ambient glow orbs along with cursor too
+    if (glowWrapper) {
+      const gx = (mouseX - 0.5) * 140;
+      const gy = (mouseY - 0.5) * 110;
+      glowWrapper.style.transform = `translate3d(${gx}px, ${gy}px, 0)`;
+    }
 
     // 1. Draw Nebulae
     for (let i = 0; i < nebulae.length; i++) {
@@ -262,6 +270,14 @@
   window.addEventListener('mousemove', (e) => {
     targetMouseX = e.clientX / window.innerWidth;
     targetMouseY = e.clientY / window.innerHeight;
+  }, { passive: true });
+
+  // Track Touch movement lightly for mobile/tablet
+  window.addEventListener('touchmove', (e) => {
+    if (e.touches && e.touches.length > 0) {
+      targetMouseX = e.touches[0].clientX / window.innerWidth;
+      targetMouseY = e.touches[0].clientY / window.innerHeight;
+    }
   }, { passive: true });
 
 
@@ -602,11 +618,33 @@
     }, 4500);
   }
 
-  function setFormStatus(msg, type) {
+  function setFormStatus(msg, type, mailtoUrl = null) {
     if (!formStatus) return;
-    formStatus.textContent = msg;
+    formStatus.textContent = '';
     formStatus.className = 'form-status';
+    if (!msg) return;
+
+    const text = document.createElement('span');
+    text.textContent = msg;
+    formStatus.appendChild(text);
+
+    if (mailtoUrl) {
+      const sep = document.createTextNode(' ');
+      const link = document.createElement('a');
+      link.href = mailtoUrl;
+      link.className = 'form-status-link';
+      link.textContent = 'Open in email app';
+      formStatus.appendChild(sep);
+      formStatus.appendChild(link);
+    }
+
     if (type) formStatus.classList.add(type);
+  }
+
+  function buildMailtoUrl(name, email, message) {
+    const subject = encodeURIComponent(`Portfolio Message from ${name}`);
+    const body = encodeURIComponent(`Name: ${name}\nEmail: ${email}\n\nMessage:\n${message}`);
+    return `mailto:madhavans2305@gmail.com?subject=${subject}&body=${body}`;
   }
 
   if (contactForm) {
@@ -629,13 +667,13 @@
         return;
       }
 
+      const mailtoUrl = buildMailtoUrl(name, email, message);
+
       // FormSubmit AJAX requires http/https; fall back to mailto when opened directly from disk
       if (window.location.protocol === 'file:') {
-        const subject = encodeURIComponent(`Portfolio Message from ${name}`);
-        const body = encodeURIComponent(`Name: ${name}\nEmail: ${email}\n\nMessage:\n${message}`);
-        window.location.href = `mailto:madhavans2305@gmail.com?subject=${subject}&body=${body}`;
-        const msg = 'Opening your email app with the message pre-filled (contact form API requires hosting over HTTP/HTTPS).';
-        setFormStatus(msg, 'success');
+        window.location.href = mailtoUrl;
+        const msg = 'Opening your email app with the message pre-filled (direct sending requires HTTP/HTTPS hosting).';
+        setFormStatus(msg, 'success', mailtoUrl);
         showToast(msg);
         return;
       }
@@ -656,13 +694,17 @@
         _template: contactForm.querySelector('input[name="_template"]')?.value || 'table'
       };
 
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 12000);
+
       fetch(contactForm.action, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           'Accept': 'application/json'
         },
-        body: JSON.stringify(payload)
+        body: JSON.stringify(payload),
+        signal: controller.signal
       })
       .then(async (res) => {
         let data = {};
@@ -682,17 +724,20 @@
           const serverMsg = data.message || '';
           const msg = serverMsg
             ? `Could not send message: ${serverMsg}`
-            : 'Failed to send. Please reach out to madhavans2305@gmail.com directly.';
-          setFormStatus(msg, 'error');
+            : 'Failed to send. Please email madhavans2305@gmail.com directly.';
+          setFormStatus(msg, 'error', mailtoUrl);
           showToast(msg, true);
         }
       })
-      .catch(() => {
-        const msg = 'Could not reach the mail server. Please email madhavans2305@gmail.com directly.';
-        setFormStatus(msg, 'error');
+      .catch((err) => {
+        const msg = err && err.name === 'AbortError'
+          ? 'Mail server timed out. Please email madhavans2305@gmail.com directly.'
+          : 'Could not reach the mail server. Please email madhavans2305@gmail.com directly.';
+        setFormStatus(msg, 'error', mailtoUrl);
         showToast(msg, true);
       })
       .finally(() => {
+        clearTimeout(timeoutId);
         if (submitBtn) {
           submitBtn.classList.remove('loading');
           submitBtn.disabled = false;
