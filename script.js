@@ -602,6 +602,13 @@
     }, 4500);
   }
 
+  function setFormStatus(msg, type) {
+    if (!formStatus) return;
+    formStatus.textContent = msg;
+    formStatus.className = 'form-status';
+    if (type) formStatus.classList.add(type);
+  }
+
   if (contactForm) {
     contactForm.addEventListener('submit', (e) => {
       e.preventDefault();
@@ -611,30 +618,79 @@
         return;
       }
 
+      const name = (contactForm.querySelector('#name')?.value || '').trim();
+      const email = (contactForm.querySelector('#email')?.value || '').trim();
+      const message = (contactForm.querySelector('#message')?.value || '').trim();
+
+      if (!name || !email || !message) {
+        const msg = 'Please fill in your name, email address, and message.';
+        setFormStatus(msg, 'error');
+        showToast(msg, true);
+        return;
+      }
+
+      // FormSubmit AJAX requires http/https; fall back to mailto when opened directly from disk
+      if (window.location.protocol === 'file:') {
+        const subject = encodeURIComponent(`Portfolio Message from ${name}`);
+        const body = encodeURIComponent(`Name: ${name}\nEmail: ${email}\n\nMessage:\n${message}`);
+        window.location.href = `mailto:madhavans2305@gmail.com?subject=${subject}&body=${body}`;
+        const msg = 'Opening your email app with the message pre-filled (contact form API requires hosting over HTTP/HTTPS).';
+        setFormStatus(msg, 'success');
+        showToast(msg);
+        return;
+      }
+
+      setFormStatus('', '');
+
       if (submitBtn) {
         submitBtn.classList.add('loading');
         submitBtn.disabled = true;
       }
 
-      const formData = new FormData(contactForm);
+      const payload = {
+        name,
+        email,
+        message,
+        _subject: contactForm.querySelector('input[name="_subject"]')?.value || 'New Portfolio Message for Madhavan S',
+        _captcha: contactForm.querySelector('input[name="_captcha"]')?.value || 'false',
+        _template: contactForm.querySelector('input[name="_template"]')?.value || 'table'
+      };
 
       fetch(contactForm.action, {
         method: 'POST',
-        body: formData,
         headers: {
+          'Content-Type': 'application/json',
           'Accept': 'application/json'
-        }
+        },
+        body: JSON.stringify(payload)
       })
-      .then(res => {
-        if (res.ok) {
-          showToast('Thank you! Your message has been sent successfully.');
+      .then(async (res) => {
+        let data = {};
+        try {
+          data = await res.json();
+        } catch (_) {
+          data = {};
+        }
+
+        const isSuccess = res.ok && (data.success === true || data.success === 'true');
+        if (isSuccess) {
+          const msg = 'Thank you! Your message has been sent successfully.';
+          setFormStatus(msg, 'success');
+          showToast(msg);
           contactForm.reset();
         } else {
-          showToast('Failed to send. Please reach out to madhavans2305@gmail.com directly.', true);
+          const serverMsg = data.message || '';
+          const msg = serverMsg
+            ? `Could not send message: ${serverMsg}`
+            : 'Failed to send. Please reach out to madhavans2305@gmail.com directly.';
+          setFormStatus(msg, 'error');
+          showToast(msg, true);
         }
       })
       .catch(() => {
-        showToast('Network error. Please email madhavans2305@gmail.com directly.', true);
+        const msg = 'Could not reach the mail server. Please email madhavans2305@gmail.com directly.';
+        setFormStatus(msg, 'error');
+        showToast(msg, true);
       })
       .finally(() => {
         if (submitBtn) {
