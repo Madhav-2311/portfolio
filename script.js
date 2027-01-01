@@ -24,6 +24,16 @@
   const glowWrapper = document.querySelector('.glow-wrapper');
   const ctx = canvas.getContext('2d');
   let canvasW = 0, canvasH = 0;
+  let spaceRafId = null;
+  let isSpaceRunning = false;
+
+  const scheduleIdle = window.requestIdleCallback
+    ? (cb) => window.requestIdleCallback(cb, { timeout: 500 })
+    : (cb) => setTimeout(cb, 0);
+
+  function isLightMode() {
+    return document.documentElement.getAttribute('data-theme') === 'light';
+  }
 
   // Mouse state for cursor-only parallax
   let mouseX = 0.5, mouseY = 0.5;
@@ -33,6 +43,85 @@
     canvasW = canvas.width = window.innerWidth;
     canvasH = canvas.height = window.innerHeight;
   }
+
+  // Pre-render spiral galaxy sprites once onto offscreen canvases (60fps friendly)
+  function createGalaxySprite(size, coreColor, armColorA, armColorB, armCount, tilt) {
+    const off = document.createElement('canvas');
+    off.width = size;
+    off.height = size;
+    const octx = off.getContext('2d');
+    const cx = size / 2;
+    const cy = size / 2;
+    const maxR = size * 0.44;
+
+    octx.save();
+    octx.translate(cx, cy);
+    octx.scale(1, tilt);
+
+    // Outer galactic halo
+    const halo = octx.createRadialGradient(0, 0, 0, 0, 0, maxR);
+    halo.addColorStop(0, coreColor);
+    halo.addColorStop(0.2, armColorA);
+    halo.addColorStop(0.55, armColorB);
+    halo.addColorStop(1, 'transparent');
+    octx.fillStyle = halo;
+    octx.beginPath();
+    octx.arc(0, 0, maxR, 0, Math.PI * 2);
+    octx.fill();
+
+    // Spiral arms made of soft star dust dots
+    const dotsPerArm = 90;
+    for (let arm = 0; arm < armCount; arm++) {
+      const baseAngle = (arm / armCount) * Math.PI * 2;
+      for (let i = 0; i < dotsPerArm; i++) {
+        const t = i / dotsPerArm;
+        const r = t * maxR * 0.92;
+        const spread = (Math.random() - 0.5) * (0.28 + t * 0.45);
+        const angle = baseAngle + t * 3.8 + spread;
+        const px = Math.cos(angle) * r;
+        const py = Math.sin(angle) * r;
+        const dotR = (1 - t * 0.55) * (Math.random() * 2.1 + 0.5);
+        const alpha = (1 - t) * (0.45 + Math.random() * 0.35);
+
+        octx.fillStyle = i % 3 === 0
+          ? `rgba(255, 255, 255, ${alpha})`
+          : (arm % 2 === 0
+            ? `rgba(192, 132, 252, ${alpha * 0.9})`
+            : `rgba(103, 232, 249, ${alpha * 0.9})`);
+        octx.beginPath();
+        octx.arc(px, py, dotR, 0, Math.PI * 2);
+        octx.fill();
+      }
+    }
+
+    // Bright galactic core
+    const core = octx.createRadialGradient(0, 0, 0, 0, 0, maxR * 0.24);
+    core.addColorStop(0, 'rgba(255, 255, 255, 0.95)');
+    core.addColorStop(0.45, coreColor);
+    core.addColorStop(1, 'transparent');
+    octx.fillStyle = core;
+    octx.beginPath();
+    octx.arc(0, 0, maxR * 0.24, 0, Math.PI * 2);
+    octx.fill();
+
+    octx.restore();
+    return off;
+  }
+
+  const galaxies = [
+    {
+      x: 0.78, y: 0.24, size: 300, depth: 0.3, rot: -0.35, rotSpeed: 0.0005,
+      sprite: createGalaxySprite(300, 'rgba(216, 180, 254, 0.55)', 'rgba(139, 92, 246, 0.22)', 'rgba(6, 182, 212, 0.06)', 3, 0.52)
+    },
+    {
+      x: 0.16, y: 0.62, size: 260, depth: 0.24, rot: 0.4, rotSpeed: -0.0004,
+      sprite: createGalaxySprite(260, 'rgba(165, 243, 252, 0.5)', 'rgba(56, 189, 248, 0.2)', 'rgba(168, 85, 247, 0.06)', 2, 0.46)
+    },
+    {
+      x: 0.52, y: 0.86, size: 220, depth: 0.18, rot: -0.15, rotSpeed: 0.00035,
+      sprite: createGalaxySprite(220, 'rgba(251, 207, 232, 0.48)', 'rgba(217, 70, 239, 0.18)', 'rgba(59, 130, 246, 0.05)', 3, 0.55)
+    }
+  ];
 
   // Generate Multi-Layered Stars
   const STAR_COUNT = 460;
@@ -95,6 +184,12 @@
   let time = 0;
 
   function renderSpace() {
+    if (!isSpaceRunning || isLightMode() || document.hidden) {
+      spaceRafId = null;
+      isSpaceRunning = false;
+      return;
+    }
+
     ctx.clearRect(0, 0, canvasW, canvasH);
 
     // Smooth inertia interpolation for cursor movement (stays still when cursor stops)
@@ -109,6 +204,24 @@
       const gx = (mouseX - 0.5) * 140;
       const gy = (mouseY - 0.5) * 110;
       glowWrapper.style.transform = `translate3d(${gx}px, ${gy}px, 0)`;
+    }
+
+    // 0. Draw Pre-Rendered Spiral Galaxies
+    for (let i = 0; i < galaxies.length; i++) {
+      const g = galaxies[i];
+      g.rot += g.rotSpeed;
+      const gx = g.x * canvasW + panX * g.depth;
+      const gy = g.y * canvasH + panY * g.depth;
+      const half = g.size / 2;
+
+      if (gx > -half && gx < canvasW + half && gy > -half && gy < canvasH + half) {
+        ctx.save();
+        ctx.translate(gx, gy);
+        ctx.rotate(g.rot);
+        ctx.globalAlpha = 0.85;
+        ctx.drawImage(g.sprite, -half, -half, g.size, g.size);
+        ctx.restore();
+      }
     }
 
     // 1. Draw Nebulae
@@ -130,6 +243,10 @@
     }
 
     // 2. Draw Stars
+    const cursorPx = mouseX * canvasW;
+    const cursorPy = mouseY * canvasH;
+    const proximitySq = 120 * 120;
+
     for (let i = 0; i < stars.length; i++) {
       const s = stars[i];
       const sx = s.x * canvasW + panX * s.depth;
@@ -139,11 +256,11 @@
         const twinkle = Math.sin(time * s.twinkleSpeed + s.twinkleOffset) * 0.35 + 0.65;
         const alpha = s.baseAlpha * twinkle * (0.4 + s.depth * 0.6);
 
-        // Proximity glow to cursor
-        const dx = sx - mouseX * canvasW;
-        const dy = sy - mouseY * canvasH;
-        const dist = Math.sqrt(dx * dx + dy * dy);
-        const mouseBoost = dist < 120 ? (1 - dist / 120) * 0.5 : 0;
+        // Proximity glow to cursor (avoid sqrt for distant stars)
+        const dx = sx - cursorPx;
+        const dy = sy - cursorPy;
+        const distSq = dx * dx + dy * dy;
+        const mouseBoost = distSq < proximitySq ? (1 - Math.sqrt(distSq) / 120) * 0.5 : 0;
 
         ctx.beginPath();
         ctx.arc(sx, sy, s.r + mouseBoost, 0, Math.PI * 2);
@@ -253,27 +370,60 @@
     }
 
     time++;
-    requestAnimationFrame(renderSpace);
+    spaceRafId = requestAnimationFrame(renderSpace);
+  }
+
+  function startSpace() {
+    if (isSpaceRunning || isLightMode() || document.hidden) return;
+    isSpaceRunning = true;
+    spaceRafId = requestAnimationFrame(renderSpace);
+  }
+
+  function stopSpace() {
+    isSpaceRunning = false;
+    if (spaceRafId !== null) {
+      cancelAnimationFrame(spaceRafId);
+      spaceRafId = null;
+    }
+    ctx.clearRect(0, 0, canvasW, canvasH);
+    if (glowWrapper) {
+      glowWrapper.style.transform = '';
+    }
   }
 
   resizeCanvas();
-  renderSpace();
+  if (!isLightMode()) {
+    startSpace();
+  }
 
-  // Resize handler
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden || isLightMode()) {
+      stopSpace();
+    } else {
+      startSpace();
+    }
+  });
+
+  // Resize handler (debounced)
   let resizeTimeout;
   window.addEventListener('resize', () => {
     clearTimeout(resizeTimeout);
-    resizeTimeout = setTimeout(resizeCanvas, 150);
-  });
+    resizeTimeout = setTimeout(() => {
+      resizeCanvas();
+      cacheSectionMetrics();
+    }, 150);
+  }, { passive: true });
 
-  // Track Mouse movement
+  // Track Mouse movement (ignored when in light mode)
   window.addEventListener('mousemove', (e) => {
+    if (isLightMode()) return;
     targetMouseX = e.clientX / window.innerWidth;
     targetMouseY = e.clientY / window.innerHeight;
   }, { passive: true });
 
   // Track Touch movement lightly for mobile/tablet
   window.addEventListener('touchmove', (e) => {
+    if (isLightMode()) return;
     if (e.touches && e.touches.length > 0) {
       targetMouseX = e.touches[0].clientX / window.innerWidth;
       targetMouseY = e.touches[0].clientY / window.innerHeight;
@@ -358,9 +508,11 @@
     if (theme === 'light') {
       document.documentElement.setAttribute('data-theme', 'light');
       localStorage.setItem('theme', 'light');
+      stopSpace();
     } else {
       document.documentElement.removeAttribute('data-theme');
       localStorage.setItem('theme', 'dark');
+      startSpace();
     }
   }
 
@@ -383,29 +535,48 @@
   const menuToggle = document.getElementById('menu-toggle');
   const navMenu = document.getElementById('nav-menu');
 
-  window.addEventListener('scroll', () => {
-    if (window.scrollY > 40) {
-      header.classList.add('scrolled');
-    } else {
-      header.classList.remove('scrolled');
+  let sectionMetrics = [];
+  function cacheSectionMetrics() {
+    sectionMetrics = Array.from(sections).map(sec => ({
+      id: sec.getAttribute('id'),
+      top: sec.offsetTop,
+      bottom: sec.offsetTop + sec.offsetHeight
+    }));
+  }
+  scheduleIdle(cacheSectionMetrics);
+
+  let scrollTicking = false;
+  let lastActiveId = '';
+
+  function onScrollFrame() {
+    scrollTicking = false;
+    const y = window.scrollY;
+    header.classList.toggle('scrolled', y > 40);
+
+    // Active Section Detection using cached bounds (no layout thrashing)
+    const scrollPos = y + 220;
+    let activeId = '';
+    for (let i = 0; i < sectionMetrics.length; i++) {
+      const m = sectionMetrics[i];
+      if (scrollPos >= m.top && scrollPos < m.bottom) {
+        activeId = m.id;
+        break;
+      }
     }
 
-    // Active Section Detection
-    const scrollPos = window.scrollY + 220;
-    sections.forEach(sec => {
-      const top = sec.offsetTop;
-      const height = sec.offsetHeight;
-      const id = sec.getAttribute('id');
+    if (activeId && activeId !== lastActiveId) {
+      lastActiveId = activeId;
+      navLinks.forEach(link => {
+        link.classList.toggle('active', link.getAttribute('href') === `#${activeId}`);
+      });
+    }
+  }
 
-      if (scrollPos >= top && scrollPos < top + height) {
-        navLinks.forEach(link => {
-          link.classList.remove('active');
-          if (link.getAttribute('href') === `#${id}`) {
-            link.classList.add('active');
-          }
-        });
-      }
-    });
+  window.addEventListener('scroll', () => {
+    if (!scrollTicking) {
+      scrollTicking = true;
+      requestAnimationFrame(onScrollFrame);
+    }
   }, { passive: true });
 
   // Mobile menu toggle
@@ -462,45 +633,73 @@
 
 
   // ============================================
-  // 7. 3D PERSPECTIVE TILT ON HOVER
+  // 7. 3D PERSPECTIVE TILT ON HOVER (rAF-THROTTLED)
   // ============================================
   const tiltElements = document.querySelectorAll('[data-tilt]');
   tiltElements.forEach(el => {
+    let tiltRaf = null;
+    let pendingEvent = null;
+
     el.addEventListener('mousemove', (e) => {
-      const rect = el.getBoundingClientRect();
-      const x = e.clientX - rect.left;
-      const y = e.clientY - rect.top;
-      const centerX = rect.width / 2;
-      const centerY = rect.height / 2;
+      pendingEvent = e;
+      if (tiltRaf !== null) return;
+      tiltRaf = requestAnimationFrame(() => {
+        tiltRaf = null;
+        if (!pendingEvent) return;
+        const rect = el.getBoundingClientRect();
+        const x = pendingEvent.clientX - rect.left;
+        const y = pendingEvent.clientY - rect.top;
+        const centerX = rect.width / 2;
+        const centerY = rect.height / 2;
 
-      const rotateX = ((y - centerY) / centerY) * -8;
-      const rotateY = ((x - centerX) / centerX) * 8;
+        const rotateX = ((y - centerY) / centerY) * -8;
+        const rotateY = ((x - centerX) / centerX) * 8;
 
-      el.style.transform = `perspective(1000px) rotateX(${rotateX}deg) rotateY(${rotateY}deg) translateY(-4px)`;
-    });
+        el.style.transform = `perspective(1000px) rotateX(${rotateX}deg) rotateY(${rotateY}deg) translate3d(0, -4px, 0)`;
+      });
+    }, { passive: true });
 
     el.addEventListener('mouseleave', () => {
-      el.style.transform = 'perspective(1000px) rotateX(0deg) rotateY(0deg) translateY(0)';
+      pendingEvent = null;
+      if (tiltRaf !== null) {
+        cancelAnimationFrame(tiltRaf);
+        tiltRaf = null;
+      }
+      el.style.transform = 'perspective(1000px) rotateX(0deg) rotateY(0deg) translate3d(0, 0, 0)';
     });
   });
 
-  // Profile image tilt
+  // Profile image tilt (rAF-throttled)
   const profileWrapper = document.getElementById('profileImageWrapper');
   const profileImg = document.getElementById('profileImage');
   if (profileWrapper && profileImg) {
-    profileWrapper.addEventListener('mousemove', (e) => {
-      const rect = profileWrapper.getBoundingClientRect();
-      const x = e.clientX - rect.left;
-      const y = e.clientY - rect.top;
-      const centerX = rect.width / 2;
-      const centerY = rect.height / 2;
+    let profileRaf = null;
+    let pendingProfileEvent = null;
 
-      const rotX = ((y - centerY) / centerY) * -16;
-      const rotY = ((x - centerX) / centerX) * 16;
-      profileImg.style.transform = `rotateX(${rotX}deg) rotateY(${rotY}deg) scale(1.06)`;
-    });
+    profileWrapper.addEventListener('mousemove', (e) => {
+      pendingProfileEvent = e;
+      if (profileRaf !== null) return;
+      profileRaf = requestAnimationFrame(() => {
+        profileRaf = null;
+        if (!pendingProfileEvent) return;
+        const rect = profileWrapper.getBoundingClientRect();
+        const x = pendingProfileEvent.clientX - rect.left;
+        const y = pendingProfileEvent.clientY - rect.top;
+        const centerX = rect.width / 2;
+        const centerY = rect.height / 2;
+
+        const rotX = ((y - centerY) / centerY) * -16;
+        const rotY = ((x - centerX) / centerX) * 16;
+        profileImg.style.transform = `rotateX(${rotX}deg) rotateY(${rotY}deg) scale(1.06)`;
+      });
+    }, { passive: true });
 
     profileWrapper.addEventListener('mouseleave', () => {
+      pendingProfileEvent = null;
+      if (profileRaf !== null) {
+        cancelAnimationFrame(profileRaf);
+        profileRaf = null;
+      }
       profileImg.style.transform = 'rotateX(0deg) rotateY(0deg) scale(1)';
     });
   }
@@ -593,7 +792,124 @@
     if (e.key === 'Escape' && resumeModal && resumeModal.classList.contains('open')) {
       closeResume();
     }
+    if (e.key === 'Escape' && frndPovModal && frndPovModal.classList.contains('open')) {
+      closeFrndPov();
+    }
   });
+
+
+  // ============================================
+  // 10B. "A frnd's POV" SPECIAL MODAL & CONFETTI
+  // ============================================
+  const navFrndPovBtn = document.getElementById('navFrndPovBtn');
+  const heroFrndPovBtn = document.getElementById('heroFrndPovBtn');
+  const frndPovModal = document.getElementById('frndPovModal');
+  const frndPovClose = document.getElementById('frndPovClose');
+  const confettiCanvas = document.getElementById('frndPovConfetti');
+  let confettiAnimId = null;
+
+  function launchPovConfetti() {
+    if (!confettiCanvas || isLightMode()) return;
+    const cCtx = confettiCanvas.getContext('2d');
+    const w = confettiCanvas.width = window.innerWidth;
+    const h = confettiCanvas.height = window.innerHeight;
+    const palette = ['#ff0080', '#ff8c00', '#ffd400', '#00e676', '#00d4ff', '#8b5cf6', '#ffffff'];
+
+    const pieces = Array.from({ length: 95 }, () => {
+      const angle = Math.random() * Math.PI * 2;
+      const speed = 3 + Math.random() * 9;
+      return {
+        x: w * (0.2 + Math.random() * 0.6),
+        y: h * (0.2 + Math.random() * 0.3),
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed - 3.5,
+        size: 5 + Math.random() * 7,
+        color: palette[Math.floor(Math.random() * palette.length)],
+        rotation: Math.random() * Math.PI * 2,
+        vRot: (Math.random() - 0.5) * 0.28,
+        alpha: 1,
+        shape: Math.random() > 0.45 ? 'rect' : 'circle'
+      };
+    });
+
+    if (confettiAnimId) cancelAnimationFrame(confettiAnimId);
+
+    function tick() {
+      cCtx.clearRect(0, 0, w, h);
+      let alive = 0;
+
+      for (let i = 0; i < pieces.length; i++) {
+        const p = pieces[i];
+        p.x += p.vx;
+        p.y += p.vy;
+        p.vy += 0.16;
+        p.vx *= 0.99;
+        p.rotation += p.vRot;
+        p.alpha -= 0.008;
+
+        if (p.alpha <= 0 || p.y > h + 40) continue;
+        alive++;
+
+        cCtx.save();
+        cCtx.globalAlpha = Math.max(p.alpha, 0);
+        cCtx.translate(p.x, p.y);
+        cCtx.rotate(p.rotation);
+        cCtx.fillStyle = p.color;
+        if (p.shape === 'rect') {
+          cCtx.fillRect(-p.size / 2, -p.size / 3, p.size, p.size * 0.66);
+        } else {
+          cCtx.beginPath();
+          cCtx.arc(0, 0, p.size / 2, 0, Math.PI * 2);
+          cCtx.fill();
+        }
+        cCtx.restore();
+      }
+
+      if (alive > 0 && frndPovModal && frndPovModal.classList.contains('open')) {
+        confettiAnimId = requestAnimationFrame(tick);
+      } else {
+        cCtx.clearRect(0, 0, w, h);
+        confettiAnimId = null;
+      }
+    }
+
+    tick();
+  }
+
+  function openFrndPov() {
+    if (!frndPovModal) return;
+    if (menuToggle && navMenu) {
+      menuToggle.classList.remove('active');
+      navMenu.classList.remove('active');
+    }
+    const scrollBox = frndPovModal.querySelector('.frnd-pov-scroll');
+    if (scrollBox) scrollBox.scrollTop = 0;
+    frndPovModal.classList.add('open');
+    document.body.style.overflow = 'hidden';
+    launchPovConfetti();
+  }
+
+  function closeFrndPov() {
+    if (!frndPovModal) return;
+    frndPovModal.classList.remove('open');
+    document.body.style.overflow = '';
+    if (confettiAnimId) {
+      cancelAnimationFrame(confettiAnimId);
+      confettiAnimId = null;
+    }
+  }
+
+  if (navFrndPovBtn) navFrndPovBtn.addEventListener('click', openFrndPov);
+  if (heroFrndPovBtn) heroFrndPovBtn.addEventListener('click', openFrndPov);
+  if (frndPovClose) frndPovClose.addEventListener('click', closeFrndPov);
+
+  if (frndPovModal) {
+    frndPovModal.addEventListener('click', (e) => {
+      if (e.target === frndPovModal || e.target.classList.contains('frnd-pov-aurora')) {
+        closeFrndPov();
+      }
+    });
+  }
 
 
   // ============================================
@@ -668,16 +984,6 @@
       }
 
       const mailtoUrl = buildMailtoUrl(name, email, message);
-
-      // FormSubmit AJAX requires http/https; fall back to mailto when opened directly from disk
-      if (window.location.protocol === 'file:') {
-        window.location.href = mailtoUrl;
-        const msg = 'Opening your email app with the message pre-filled (direct sending requires HTTP/HTTPS hosting).';
-        setFormStatus(msg, 'success', mailtoUrl);
-        showToast(msg);
-        return;
-      }
-
       setFormStatus('', '');
 
       if (submitBtn) {
@@ -686,12 +992,12 @@
       }
 
       const payload = {
+        access_key: contactForm.querySelector('input[name="access_key"]')?.value || '',
+        subject: contactForm.querySelector('input[name="subject"]')?.value || 'New Portfolio Message for Madhavan S',
+        from_name: contactForm.querySelector('input[name="from_name"]')?.value || 'Madhavan Portfolio',
         name,
         email,
-        message,
-        _subject: contactForm.querySelector('input[name="_subject"]')?.value || 'New Portfolio Message for Madhavan S',
-        _captcha: contactForm.querySelector('input[name="_captcha"]')?.value || 'false',
-        _template: contactForm.querySelector('input[name="_template"]')?.value || 'table'
+        message
       };
 
       const controller = new AbortController();

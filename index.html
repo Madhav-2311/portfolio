@@ -45,6 +45,12 @@
           <li><a href="#works" class="nav-link">Works</a></li>
           <li><a href="#achievements" class="nav-link">Achievements</a></li>
           <li><a href="#contact" class="nav-link">Contact</a></li>
+          <li>
+            <button type="button" class="frnd-pov-nav-btn" id="navFrndPovBtn">
+              <span class="frnd-pov-sparkle" aria-hidden="true">✦</span>
+              <span>A frnd's POV</span>
+            </button>
+          </li>
         </ul>
       </nav>
 
@@ -134,6 +140,10 @@
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"></line><polyline points="12 5 19 12 12 19"></polyline></svg>
             </a>
             <a href="#contact" class="btn btn-outline">Let's Connect</a>
+            <button type="button" class="btn frnd-pov-hero-btn" id="heroFrndPovBtn">
+              <span class="frnd-pov-sparkle" aria-hidden="true">✦</span>
+              <span class="frnd-pov-btn-label">A frnd's POV</span>
+            </button>
           </div>
 
           <!-- Quick Metrics Bar -->
@@ -830,10 +840,11 @@
           </div>
 
           <!-- Right Contact Form -->
-          <form class="contact-form glass-panel scroll-reveal" id="contactForm" action="https://formsubmit.co/ajax/madhavans2305@gmail.com" method="POST">
-            <input type="hidden" name="_subject" value="New Portfolio Message for Madhavan S" />
-            <input type="hidden" name="_captcha" value="false" />
-            <input type="hidden" name="_template" value="table" />
+          <form class="contact-form glass-panel scroll-reveal" id="contactForm" action="https://api.web3forms.com/submit" method="POST">
+            <input type="hidden" name="access_key" value="2ce79aba-d668-4fbd-ac31-e526bfd5ae51" />
+            <input type="hidden" name="subject" value="New Portfolio Message for Madhavan S" />
+            <input type="hidden" name="from_name" value="Madhavan Portfolio" />
+            <input type="checkbox" name="botcheck" class="hidden" style="display: none;" tabindex="-1" autocomplete="off" />
 
             <div class="form-group">
               <label for="name" class="form-label">Your Name</label>
@@ -878,6 +889,66 @@
       </div>
       <div class="resume-modal-body">
         <iframe id="resumeIframe" src="" title="Resume Preview" frameborder="0"></iframe>
+      </div>
+    </div>
+  </div>
+
+  <!-- A frnd's POV Special Modal -->
+  <div class="frnd-pov-overlay" id="frndPovModal" role="dialog" aria-modal="true" aria-labelledby="frndPovTitle">
+    <div class="frnd-pov-aurora" aria-hidden="true">
+      <span class="aurora-blob blob-1"></span>
+      <span class="aurora-blob blob-2"></span>
+      <span class="aurora-blob blob-3"></span>
+      <span class="aurora-blob blob-4"></span>
+    </div>
+    <canvas id="frndPovConfetti" class="frnd-pov-confetti" aria-hidden="true"></canvas>
+
+    <div class="frnd-pov-frame">
+      <div class="frnd-pov-modal">
+        <button type="button" class="frnd-pov-close" id="frndPovClose" aria-label="Close A frnd's POV">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+        </button>
+
+        <div class="frnd-pov-scroll">
+          <header class="frnd-pov-header">
+            <h2 id="frndPovTitle" class="frnd-pov-title">FRND POV</h2>
+            <p class="frnd-pov-subtitle"><em>Not just what he knows, but what I've personally seen in him.</em></p>
+          </header>
+
+          <div class="frnd-pov-cards">
+            <article class="frnd-pov-card card-c1">
+              <p class="frnd-pov-item-title"><strong>01. He Never Stops at Just Knowing</strong></p>
+              <p class="frnd-pov-item-body">Tell him, "ChatGPT is an OpenAI platform, an AI chatbot that can do almost anything." He won't just accept that and move on. I've seen how he explores its features, looks into other AI tools and platforms, compares their capabilities, and tries to understand what makes each one different.</p>
+            </article>
+
+            <article class="frnd-pov-card card-c2">
+              <p class="frnd-pov-item-title"><strong>02. His Curiosity Goes Beyond Google Searches</strong></p>
+              <p class="frnd-pov-item-body">Whenever he comes across an unfamiliar technical term or concept, he doesn't just look up its meaning and leave it there. He digs deeper into what it is, why it's used, how it works, and where it can actually be useful.</p>
+            </article>
+
+            <article class="frnd-pov-card card-c3">
+              <p class="frnd-pov-item-title"><strong>03. He Believes in Learning by Doing</strong></p>
+              <p class="frnd-pov-item-body">He isn't someone who is satisfied with theoretical knowledge alone. When he discovers new software or a technology, he'll install it, explore its features, experiment with it, and figure out how it works in practice.</p>
+            </article>
+
+            <article class="frnd-pov-card card-c4">
+              <p class="frnd-pov-item-title"><strong>04. Theory Is Not Where He Stops</strong></p>
+              <p class="frnd-pov-item-body">I've seen the difference between simply knowing how something works and actually knowing how to use it. He doesn't want to remain on the theoretical side. He puts what he learns into practice and works towards mastering it.</p>
+            </article>
+
+            <article class="frnd-pov-card card-c5">
+              <p class="frnd-pov-item-title"><strong>05. When He Starts, He Gives It Everything</strong></p>
+              <p class="frnd-pov-item-body">One thing I've noticed about him is his commitment. Once he gets into a project, he gives it his absolute best. He pushes himself to finish it as soon as possible, works through challenges, and is even ready to spend day and night on it until he gets it done.</p>
+            </article>
+          </div>
+
+          <hr class="frnd-pov-divider" />
+
+          <section class="frnd-pov-note">
+            <p class="frnd-pov-note-title"><strong>A Friend's Note</strong></p>
+            <p class="frnd-pov-note-body">I'm not saying all this just to appreciate him. These are things I've genuinely observed in him. He may not always be the person who talks about everything he knows, but give him something new to explore, and you'll understand what I'm talking about.</p>
+          </section>
+        </div>
       </div>
     </div>
   </div>
